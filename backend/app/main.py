@@ -5,11 +5,13 @@
 """
 from __future__ import annotations
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.routers import ROUTERS
+from app.services.station_handover import HandoverError
 from app.store import store
 
 app = FastAPI(title="应急救灾协同台", version="1.0.0")
@@ -21,6 +23,12 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(HandoverError)
+async def handover_error_handler(_request: Request, exc: HandoverError) -> JSONResponse:
+    """撤站交接的业务校验错误统一以 400 返回，消息直接展示给值班人员。"""
+    return JSONResponse(status_code=400, content={"ok": False, "message": str(exc)})
 
 @app.get("/api/health")
 def health() -> dict[str, object]:

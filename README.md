@@ -16,7 +16,9 @@
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
 │   ├── app/routers/resource.py  通用查询/导出/登记/动作接口
+│   ├── app/routers/station_handover.py  失联站点撤站交接工作流接口
 │   ├── app/services/<key>.py    每个模块独立领域逻辑
+│   ├── app/services/station_handover.py  撤站交接函/在途回执/回收池编排
 │   ├── app/services/base.py     共享服务骨架
 │   └── app/store.py          内存数据仓库与示例数据
 ├── .gitignore
@@ -78,3 +80,23 @@ npm run dev
   `frontend/src/domain/<模块>.ts`，用于承载业务逻辑。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 失联站点撤站交接工作流
+
+通信保障（`comm_tower`）与技术支撑（`tech_support`）之间的撤站协同，统一挂在
+`/api/station-handover`，前端入口为「撤站交接」页（`/station-handover`）：
+
+1. 站点失联先**登记待撤站**并开具撤站交接函，冻结原设备与待办经办人，
+   原站原地继续保障，不会被直接记成已拆除；失联原因必填，通信恢复后流程可继续。
+2. 原班的在途撤离确认走回执台账：同一次确认重复提交只记一次；空回包即使
+   （迟到）送达也不可拆除；迟到回执保留实际发出人。
+3. 备用设备新建备用通信站临时撑起覆盖；替补班形成技术支撑记录到场，
+   **核对交接函后才能办理接手**，接手后才可确认原站设备去向。
+4. 回收成功的设备进入可再次领用池，重新领用数量只与已确认回收数量有关，
+   超余量领用被拒。
+5. 通信保障凭**实际（非空）回收结果**结束原站；失联未恢复或回收结果为空都拒绝拆除。
+6. `GET /api/station-handover/towers/{tower_id}/snapshot` 核对原站、替补站、
+   替补支撑与可再次领用设备各是什么。
+
+业务校验错误由 `HandoverError` 统一转成 HTTP 400；测试见
+`backend/tests/test_station_handover.py`。
